@@ -371,6 +371,13 @@ jobs:
             echo "Signing secrets not configured; building debug APK only."
           fi
 
+      - name: Preserve debug signing key between builds
+        if: env.ANDROID_SIGNING_READY != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: jarvis-debug-signing-key-v1
+
       - name: Generate APK
         run: |
           cd "$PROJECT_DIR/android"
