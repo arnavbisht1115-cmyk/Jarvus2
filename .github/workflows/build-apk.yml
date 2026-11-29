@@ -67,6 +67,12 @@ jobs:
           pattern = r'  async function askGemini\(prompt: string\): Promise<string> \{.*?\n  \}\n\n  function speak\('
           replacement = textwrap.dedent(r'''
               async function askGemini(prompt: string): Promise<string> {
+                // Answer straightforward multiplication locally; do not wait for Gemini.
+                const quickMath = prompt.match(/(?:what is|calculate|compute|multiply)?\s*(-?\d+(?:\.\d+)?)\s*(?:×|x|\*|times|multiplied by)\s*(-?\d+(?:\.\d+)?)/i);
+                if (quickMath) {
+                  const product = Number(quickMath[1]) * Number(quickMath[2]);
+                  if (Number.isFinite(product)) return String(product);
+                }
                 if (!apiKey.trim()) throw new Error("Add your Gemini API key in Settings before sending a message.");
 
                 const selectedModel = model.trim() || DEFAULT_MODEL;
