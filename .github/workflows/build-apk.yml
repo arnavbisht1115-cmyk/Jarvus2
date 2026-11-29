@@ -398,3 +398,5 @@ jobs:
             ${{ env.PROJECT_DIR }}/capacitor.config.ts
             ${{ env.PROJECT_DIR }}/vite.config.ts
           if-no-files-found: error
+
+# Rebuild after the native Android voice bridge integration update.
