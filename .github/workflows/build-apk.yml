@@ -13,32 +13,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Extract JARVIS project
+      - name: Extract project
         run: |
           unzip -q JARVIS-Updated-Chat-and-Voice-1.zip -d extracted
           cd extracted/jarvis-work
-          npm install
 
-      - name: Build Android APK
+          npm install
+          npm install @base-ui/react class-variance-authority clsx tailwind-merge
+
+      - name: Fix source compatibility
+        run: |
+          cd extracted/jarvis-work
+          sed -i 's/onClick={startVoice}/onClick={() => startVoice()}/g' app/page.tsx
+          sed -i '/bundledWebRuntime/d' capacitor.config.ts
+
+      - name: Build website
         run: |
           cd extracted/jarvis-work
           npm run build
-          npx cap add android
-          npx cap sync android
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Build Android project
+        run: |
+          cd extracted/jarvis-work
+          npx cap add android
+          npx cap sync android
 
       - name: Generate APK
         run: |
