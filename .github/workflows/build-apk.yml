@@ -170,7 +170,7 @@ jobs:
               raise SystemExit("Android app Gradle file not found")
           source = gradle.read_text()
           for key in ("namespace", "applicationId"):
-              pattern = rf"({key}\\s*(?:=\\s*)?)[\\\"'][^\\\"']+[\\\"']"
+          pattern = rf'({key}\s*(?:=\s*)?)["\'][^"\']+["\']'
               updated, count = re.subn(pattern, lambda m: m.group(1) + '"' + APP_ID + '"', source, count=1)
               if count != 1:
                   raise SystemExit(f"Could not enforce {key} in {gradle}")
@@ -179,7 +179,7 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
               source = manifest.read_text()
-              source = re.sub(r'\\s+package=["\\\'][^"\\\']+["\\\']', '', source, count=1)
+              source = re.sub(r'\s+package=["\'][^"\']+["\']', '', source, count=1)
               manifest.write_text(source)
           print("Enforced Android namespace and applicationId:", APP_ID)
           PY
