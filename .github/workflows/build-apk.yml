@@ -53,6 +53,15 @@ jobs:
           cd "$PROJECT_DIR"
           npm run build
 
+      - name: Set unique Android package ID
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f capacitor.config.json ]; then
+            sed -i 's/"appId"[[:space:]]*:[[:space:]]*"com.jarvis.assistant"/"appId": "com.jarvis.assistant.v2"/' capacitor.config.json
+          elif [ -f capacitor.config.ts ]; then
+            sed -i 's/com.jarvis.assistant/com.jarvis.assistant.v2/g' capacitor.config.ts
+          fi
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
