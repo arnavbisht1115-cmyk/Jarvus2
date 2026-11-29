@@ -1,0 +1,53 @@
+name: Build JARVIS APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract JARVIS project
+        run: |
+          unzip -q JARVIS-Updated-Chat-and-Voice-1.zip -d extracted
+          cd extracted/jarvis-work
+          npm install
+
+      - name: Build Android APK
+        run: |
+          cd extracted/jarvis-work
+          npm run build
+          npx cap add android
+          npx cap sync android
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Generate APK
+        run: |
+          cd extracted/jarvis-work/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-APK
+          path: extracted/jarvis-work/android/app/build/outputs/apk/debug/app-debug.apk
