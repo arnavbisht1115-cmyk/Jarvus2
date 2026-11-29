@@ -381,3 +381,14 @@ jobs:
         with:
           name: JARVIS-APK
           path: ${{ env.APK_PATH }}
+
+      - name: Export extracted source for JARVIS native integration review
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-SOURCE-INSPECTION
+          path: |
+            ${{ env.PROJECT_DIR }}/src/
+            ${{ env.PROJECT_DIR }}/package.json
+            ${{ env.PROJECT_DIR }}/capacitor.config.ts
+            ${{ env.PROJECT_DIR }}/vite.config.ts
+          if-no-files-found: error
