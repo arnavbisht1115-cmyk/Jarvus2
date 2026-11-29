@@ -36,6 +36,14 @@ jobs:
           npm install
           npm install @base-ui/react class-variance-authority clsx tailwind-merge
 
+      - name: Inspect JARVIS request code
+        run: |
+          cd "$PROJECT_DIR"
+          echo "===== src/App.tsx ====="
+          sed -n '1,260p' src/App.tsx || true
+          echo "===== src/main.tsx ====="
+          sed -n '1,180p' src/main.tsx || true
+
       - name: Fix source compatibility
         run: |
           cd "$PROJECT_DIR"
