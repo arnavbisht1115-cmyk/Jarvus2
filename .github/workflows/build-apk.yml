@@ -239,6 +239,7 @@ jobs:
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-release.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-release.jks" >> "$GITHUB_ENV"
             echo "ANDROID_SIGNING_READY=true" >> "$GITHUB_ENV"
+            cd "$PROJECT_DIR"
             python3 - <<'PY'
           from pathlib import Path
           import re
@@ -247,7 +248,7 @@ jobs:
               raise SystemExit("Persistent signing currently expects android/app/build.gradle (Groovy).")
           s = p.read_text()
           if "signingConfigs {" not in s:
-              s, n = re.subn(r'(android\\s*\\{)', r'''\\1
+              s, n = re.subn(r'(android\s*\{)', r'''\1
               signingConfigs {
                   release {
                       storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
@@ -258,12 +259,12 @@ jobs:
               }
           ''', s, count=1)
               if n != 1: raise SystemExit("Could not add release signing config.")
-          release = re.search(r'release\\s*\\{', s)
+          release = re.search(r'release\s*\{', s)
           if not release: raise SystemExit("Could not find release buildType.")
           tail = s[release.end():]
           if "signingConfig signingConfigs.release" not in tail[:1500]:
               pos = s.find("{", release.start()) + 1
-              s = s[:pos] + "\\n            signingConfig signingConfigs.release" + s[pos:]
+              s = s[:pos] + "\n            signingConfig signingConfigs.release" + s[pos:]
           p.write_text(s)
           print("Persistent release signing configured.")
           PY
