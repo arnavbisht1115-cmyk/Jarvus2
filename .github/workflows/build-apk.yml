@@ -228,14 +228,64 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Configure persistent release signing (when repository secrets exist)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_SIGNING_READY=true" >> "$GITHUB_ENV"
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          if not p.exists():
+              raise SystemExit("Persistent signing currently expects android/app/build.gradle (Groovy).")
+          s = p.read_text()
+          if "signingConfigs {" not in s:
+              s, n = re.subn(r'(android\\s*\\{)', r'''\\1
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          ''', s, count=1)
+              if n != 1: raise SystemExit("Could not add release signing config.")
+          release = re.search(r'release\\s*\\{', s)
+          if not release: raise SystemExit("Could not find release buildType.")
+          tail = s[release.end():]
+          if "signingConfig signingConfigs.release" not in tail[:1500]:
+              pos = s.find("{", release.start()) + 1
+              s = s[:pos] + "\\n            signingConfig signingConfigs.release" + s[pos:]
+          p.write_text(s)
+          print("Persistent release signing configured.")
+          PY
+          else
+            echo "ANDROID_SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "APK_PATH=$PROJECT_DIR/android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+            echo "Signing secrets not configured; building debug APK only."
+          fi
+
       - name: Generate APK
         run: |
           cd "$PROJECT_DIR/android"
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ "$ANDROID_SIGNING_READY" = "true" ]; then
+            ./gradlew assembleRelease
+            echo "APK_PATH=$PROJECT_DIR/android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-APK
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
