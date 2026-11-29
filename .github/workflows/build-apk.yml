@@ -41,40 +41,26 @@ jobs:
           cd "$PROJECT_DIR"
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path("src/App.tsx")
           s = p.read_text()
-          old = '        const response = await fetch(endpoint, {'
-          new = '''        const controller = new AbortController();
+          fetch = '        const response = await fetch(endpoint, {'
+          if s.count(fetch) != 1:
+              raise SystemExit("Expected exactly one Gemini fetch call.")
+          s = s.replace(fetch, '''        const controller = new AbortController();
                 const timeoutId = window.setTimeout(() => controller.abort(), 25000);
-                let response: Response;
-                try {
-                  response = await fetch(endpoint, {'''
-          if old not in s:
-              raise SystemExit("Could not locate Gemini fetch call; refusing to build an unpatched APK.")
-          s = s.replace(old, new, 1)
-          old = '          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },'
-          new = old + '\n          signal: controller.signal,'
-          if old not in s:
+                const response = await fetch(endpoint, {''', 1)
+          headers = '          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },'
+          if s.count(headers) != 1:
               raise SystemExit("Could not locate Gemini request headers.")
-          s = s.replace(old, new, 1)
-          old = '''        });
-                const data = await response.json();'''
-          new = '''        });
-                } catch (requestError: any) {
-                  if (requestError?.name === "AbortError") {
-                    throw new Error("Gemini did not respond within 25 seconds. Check your internet connection and try again.");
-                  }
-                  throw requestError;
-                } finally {
-                  window.clearTimeout(timeoutId);
-                }
-                const data = await response.json();'''
-          if old not in s:
-              raise SystemExit("Could not locate Gemini response parsing block.")
-          s = s.replace(old, new, 1)
-          s = s.replace('/fetch|network|timeout/i.test(lastError)', '/fetch|network/i.test(lastError)', 1)
+          s = s.replace(headers, headers + '\\n          signal: controller.signal,', 1)
+          pattern = r'(\\n[ \\t]*\\}\\);\\n[ \\t]*const data = await response\\.json\\(\\);)'
+          if not re.search(pattern, s):
+              raise SystemExit("Could not locate response parsing after Gemini fetch.")
+          s = re.sub(pattern, lambda m: m.group(1).replace('\\n        const data', '\\n        window.clearTimeout(timeoutId);\\n        const data'), s, count=1)
+          s = s.replace('lastError = e?.message || lastError;', 'lastError = e?.name === "AbortError" ? "Gemini request timed out after 25 seconds. Check your internet connection and try again." : (e?.message || lastError);', 1)
           p.write_text(s)
-          print("Added a 25-second Gemini request timeout and clear timeout error.")
+          print("Patched Gemini fetch with a 25-second timeout.")
           PY
 
       - name: Fix source compatibility
