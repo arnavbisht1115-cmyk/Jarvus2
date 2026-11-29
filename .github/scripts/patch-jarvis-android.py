@@ -75,7 +75,7 @@ if "<queries>" not in ms:
     manifest.write_text(ms)
 
 
-if "<action android:name="android.speech.RecognitionService"/>" not in ms:
+if '<action android:name="android.speech.RecognitionService"/>' not in ms:
     ms = ms.replace("</queries>", """        <intent>
             <action android:name="android.speech.RecognitionService"/>
         </intent>
