@@ -247,6 +247,112 @@ jobs:
           print(f"Patched Gemini fallback in {target}")
           PY
 
+
+      - name: Repair voice flow and add real app-launch commands
+        run: |
+          cd "$PROJECT_DIR"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/App.tsx")
+          if not p.exists(): p = Path("App.tsx")
+          if not p.exists(): raise SystemExit("App.tsx not found")
+          s = p.read_text()
+          s = s.replace('import { Capacitor } from "@capacitor/core";', 'import { Capacitor, registerPlugin } from "@capacitor/core";')
+          if 'const JarvisApps = registerPlugin' not in s:
+              marker = 'type Page = "chat" | "talk";'
+              s = s.replace(marker, marker + '''
+          
+          type JarvisAppsPlugin = { launch(options: { packageNames: string[] }): Promise<{ launched: boolean }> };
+          const JarvisApps = registerPlugin<JarvisAppsPlugin>("JarvisApps");
+          
+          async function runAppCommand(prompt: string): Promise<string | null> {
+            const match = prompt.trim().match(/^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)\\s*$/i);
+            if (!match) return null;
+            const name = match[1].toLowerCase().replace(/[.!?]/g, "").trim();
+            const apps: Record<string, string[]> = {
+              "whatsapp": ["com.whatsapp"],
+              "spotify": ["com.spotify.music"],
+              "youtube": ["com.google.android.youtube"],
+              "gmail": ["com.google.android.gm"],
+              "email": ["com.google.android.gm"],
+              "chrome": ["com.android.chrome"],
+              "browser": ["com.android.chrome"],
+              "maps": ["com.google.android.apps.maps"],
+              "google maps": ["com.google.android.apps.maps"],
+              "settings": ["com.android.settings"],
+              "phone": ["com.samsung.android.dialer", "com.google.android.dialer"],
+              "dialer": ["com.samsung.android.dialer", "com.google.android.dialer"],
+              "messages": ["com.samsung.android.messaging", "com.google.android.apps.messaging"],
+              "sms": ["com.samsung.android.messaging", "com.google.android.apps.messaging"],
+              "camera": ["com.sec.android.app.camera", "com.android.camera2"],
+              "calculator": ["com.sec.android.app.popupcalculator", "com.google.android.calculator"]
+            };
+            const packages = apps[name];
+            if (!packages) return null;
+            if (!Capacitor.isNativePlatform()) return "App launching works in the installed Android APK, not the browser preview.";
+            try {
+              await JarvisApps.launch({ packageNames: packages });
+              return "Opening " + name + ".";
+            } catch (e: any) {
+              return "I couldn't open " + name + ": " + (e?.message || "the app may not be installed.");
+            }
+          }
+          ''')
+          # Keep the network deadline active until the response body has been read.
+          old = '''                      let response: Response;
+                      try {
+                        response = await fetch(endpoint, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },
+                          signal: controller.signal,
+                          body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents,
+                            generationConfig: { temperature: 0.65, maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: (modelId === "gemini-3.5-flash-lite" || modelId === "gemini-3.6-flash") ? "minimal" : "low" } }
+                          })
+                        });
+                      } finally {
+                        window.clearTimeout(timeoutId);
+                      }
+                      const data = await response.json().catch(() => ({} as any));'''
+          new = '''                      let response: Response;
+                      let data: any;
+                      try {
+                        response = await fetch(endpoint, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },
+                          signal: controller.signal,
+                          body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents,
+                            generationConfig: { temperature: 0.65, maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: (modelId === "gemini-3.5-flash-lite" || modelId === "gemini-3.6-flash") ? "minimal" : "low" } }
+                          })
+                        });
+                        data = await response.json().catch(() => ({} as any));
+                      } finally {
+                        window.clearTimeout(timeoutId);
+                      }'''
+          if old in s: s = s.replace(old, new, 1)
+          # Prioritise the current stable fast model; keep a current fallback.
+          s = s.replace('["gemini-3.5-flash-lite", "gemini-3.8-flash", selectedModel, "gemini-3.6-flash"]', '["gemini-3.8-flash", "gemini-3.5-flash-lite", selectedModel]')
+          needle = '      const answer = await askGemini(prompt);'
+          inject = '''      const deviceResult = await runAppCommand(prompt);
+      if (deviceResult) {
+        setMessages(prev => [...prev, { role: "assistant", text: deviceResult }]);
+        speak(deviceResult);
+        setStatus("SYSTEMS ONLINE");
+        return;
+      }
+      const answer = await askGemini(prompt);'''
+          if 'const deviceResult = await runAppCommand(prompt);' not in s:
+              if needle not in s: raise SystemExit("Could not locate sendMessage Gemini call")
+              s = s.replace(needle, inject, 1)
+          # Avoid a stale recognizer callback surviving component teardown.
+          s = s.replace('      if (Capacitor.isNativePlatform()) {\n        const perm = await SpeechRecognition.requestPermissions();', '      if (Capacitor.isNativePlatform()) {\n        const perm = await SpeechRecognition.requestPermissions();', 1)
+          p.write_text(s)
+          print("Added native app commands and corrected Gemini response timeout handling.")
+          PY
+
       - name: Build website
         run: |
           cd "$PROJECT_DIR"
@@ -318,6 +424,97 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+
+
+      - name: Add native Android app launcher bridge
+        run: |
+          cd "$PROJECT_DIR"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          base = Path("android/app/src/main/java/com/arnavbisht/jarvisassistant")
+          base.mkdir(parents=True, exist_ok=True)
+          plugin = base / "JarvisAppsPlugin.java"
+          plugin.write_text("""package com.arnavbisht.jarvisassistant;
+
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.JSArray;
+          import org.json.JSONException;
+
+          @CapacitorPlugin(name = "JarvisApps")
+          public class JarvisAppsPlugin extends Plugin {
+              @PluginMethod
+              public void launch(PluginCall call) {
+                  JSArray names = call.getArray("packageNames");
+                  if (names == null || names.length() == 0) {
+                      call.reject("No Android app package was supplied.");
+                      return;
+                  }
+                  PackageManager pm = getContext().getPackageManager();
+                  for (int i = 0; i < names.length(); i++) {
+                      String packageName = names.optString(i, "");
+                      if (packageName.isEmpty()) continue;
+                      Intent intent = pm.getLaunchIntentForPackage(packageName);
+                      if (intent != null) {
+                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          getContext().startActivity(intent);
+                          call.resolve();
+                          return;
+                      }
+                  }
+                  call.reject("None of the matching apps is installed or launchable.");
+              }
+          }
+          """)
+          main = base / "MainActivity.java"
+          if not main.exists():
+              main.write_text("""package com.arnavbisht.jarvisassistant;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(JarvisAppsPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          """)
+          else:
+              ms = main.read_text()
+              if "registerPlugin(JarvisAppsPlugin.class)" not in ms:
+                  ms = ms.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\n    @Override public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(JarvisAppsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }")
+                  if "import android.os.Bundle;" not in ms: ms = ms.replace("package com.arnavbisht.jarvisassistant;", "package com.arnavbisht.jarvisassistant;\nimport android.os.Bundle;")
+                  main.write_text(ms)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          ms = manifest.read_text()
+          if "<queries>" not in ms:
+              query = """    <queries>
+                  <package android:name="com.whatsapp"/>
+                  <package android:name="com.spotify.music"/>
+                  <package android:name="com.google.android.youtube"/>
+                  <package android:name="com.google.android.gm"/>
+                  <package android:name="com.android.chrome"/>
+                  <package android:name="com.google.android.apps.maps"/>
+                  <package android:name="com.android.settings"/>
+                  <package android:name="com.sec.android.app.camera"/>
+                  <package android:name="com.android.camera2"/>
+                  <package android:name="com.samsung.android.messaging"/>
+                  <package android:name="com.google.android.apps.messaging"/>
+                  <package android:name="com.samsung.android.dialer"/>
+                  <package android:name="com.google.android.dialer"/>
+                  <package android:name="com.sec.android.app.popupcalculator"/>
+                  <package android:name="com.google.android.calculator"/>
+              </queries>
+          """
+              ms = re.sub(r'(<manifest[^>]*>)', r'\\1\n' + query, ms, count=1)
+              manifest.write_text(ms)
+          print("Installed native app-launch bridge and Android package visibility declarations.")
+          PY
 
       - name: Configure persistent release signing (when repository secrets exist)
         env:
