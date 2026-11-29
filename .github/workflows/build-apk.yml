@@ -125,6 +125,11 @@ jobs:
           pattern = r'  async function askGemini\(prompt: string\): Promise<string> \{.*?\n  \}\n\n  function speak\('
           replacement = textwrap.dedent(r'''
               async function askGemini(prompt: string): Promise<string> {
+                // Fast local response for common identity questions.
+                const normalizedPrompt = prompt.trim().toLowerCase().replace(/[!?.,]/g, "");
+                if (/^(who are you|what are you|introduce yourself|who is jarvis|what is jarvis)$/.test(normalizedPrompt)) {
+                  return "I am J.A.R.V.I.S., your personal AI assistant. I can explain concepts, answer questions across science, technology, history, geography, maths and everyday life, help plan tasks, write and summarize, and assist with problem-solving. I will be clear about what I can do directly and what needs a connected device capability.";
+                }
                 // Answer straightforward multiplication locally; do not wait for Gemini.
                 const quickMath = prompt.match(/(?:what is|calculate|compute|multiply)?\s*(-?\d+(?:\.\d+)?)\s*(?:×|x|\*|times|multiplied by)\s*(-?\d+(?:\.\d+)?)/i);
                 if (quickMath) {
@@ -154,6 +159,9 @@ jobs:
                   "For commands, distinguish between explaining, preparing, and actually executing. Never claim to control the phone, open apps, send messages, change settings, or access files unless a connected Android capability confirms success.",
                   "If a task needs a phone capability that is not connected, say exactly what is missing and offer the closest useful alternative.",
                   "Be honest about uncertainty, API failures, and limitations. Never invent facts, completed actions, or device state.",
+                  "Use your broad general knowledge across science, mathematics, computing, engineering, medicine at a general educational level, history, geography, civics, arts, literature, languages, economics, nature, space, and practical everyday topics.",
+                  "For educational questions, explain clearly with useful examples, definitions, context, and step-by-step reasoning when appropriate. Do not give shallow one-line answers unless the user asks for brevity.",
+                  "Separate established facts from estimates or disputed interpretations. For current or changing facts, state that live verification may be needed rather than pretending your training knowledge is up to date.",
                   "Use a natural, confident, concise JARVIS voice. Address the user respectfully."
                 ].join(" ");
 
