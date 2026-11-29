@@ -36,13 +36,46 @@ jobs:
           npm install
           npm install @base-ui/react class-variance-authority clsx tailwind-merge
 
-      - name: Inspect JARVIS request code
+      - name: Patch Gemini request timeout
         run: |
           cd "$PROJECT_DIR"
-          echo "===== src/App.tsx ====="
-          sed -n '1,260p' src/App.tsx || true
-          echo "===== src/main.tsx ====="
-          sed -n '1,180p' src/main.tsx || true
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/App.tsx")
+          s = p.read_text()
+          old = '        const response = await fetch(endpoint, {'
+          new = '''        const controller = new AbortController();
+                const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+                let response: Response;
+                try {
+                  response = await fetch(endpoint, {'''
+          if old not in s:
+              raise SystemExit("Could not locate Gemini fetch call; refusing to build an unpatched APK.")
+          s = s.replace(old, new, 1)
+          old = '          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },'
+          new = old + '\n          signal: controller.signal,'
+          if old not in s:
+              raise SystemExit("Could not locate Gemini request headers.")
+          s = s.replace(old, new, 1)
+          old = '''        });
+                const data = await response.json();'''
+          new = '''        });
+                } catch (requestError: any) {
+                  if (requestError?.name === "AbortError") {
+                    throw new Error("Gemini did not respond within 25 seconds. Check your internet connection and try again.");
+                  }
+                  throw requestError;
+                } finally {
+                  window.clearTimeout(timeoutId);
+                }
+                const data = await response.json();'''
+          if old not in s:
+              raise SystemExit("Could not locate Gemini response parsing block.")
+          s = s.replace(old, new, 1)
+          s = s.replace('/fetch|network|timeout/i.test(lastError)', '/fetch|network/i.test(lastError)', 1)
+          p.write_text(s)
+          print("Added a 25-second Gemini request timeout and clear timeout error.")
+          PY
 
       - name: Fix source compatibility
         run: |
