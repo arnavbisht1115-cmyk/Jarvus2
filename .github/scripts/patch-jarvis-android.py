@@ -74,6 +74,15 @@ if "<queries>" not in ms:
     ms = re.sub(r'(<manifest[^>]*>)', r'\1\n    ' + queries + '\n', ms, count=1)
     manifest.write_text(ms)
 
+
+if "<action android:name="android.speech.RecognitionService"/>" not in ms:
+    ms = ms.replace("</queries>", """        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+    </queries>""")
+    manifest.write_text(ms)
+
+
 voice = base / "JarvisVoicePlugin.java"
 voice.write_text(f'''package {package};
 import android.app.Activity;
