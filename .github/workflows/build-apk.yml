@@ -170,7 +170,7 @@ jobs:
               raise SystemExit("Android app Gradle file not found")
           source = gradle.read_text()
           for key in ("namespace", "applicationId"):
-          pattern = rf'({key}\s*(?:=\s*)?)["\'][^"\']+["\']'
+              pattern = rf'({key}\s*(?:=\s*)?)["\'][^"\']+["\']'
               updated, count = re.subn(pattern, lambda m: m.group(1) + '"' + APP_ID + '"', source, count=1)
               if count != 1:
                   raise SystemExit(f"Could not enforce {key} in {gradle}")
