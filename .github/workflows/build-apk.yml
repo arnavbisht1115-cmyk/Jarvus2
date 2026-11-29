@@ -106,18 +106,25 @@ jobs:
                     try {
                       // Bound each network attempt so the UI cannot wait indefinitely.
                       const controller = new AbortController();
-                      const timeoutId = window.setTimeout(() => controller.abort(), 20000);
-                      const response = await fetch(endpoint, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },
-                        signal: controller.signal,
-                        body: JSON.stringify({
-                          system_instruction: { parts: [{ text: systemPrompt }] },
-                          contents,
-                          generationConfig: { temperature: 0.65, maxOutputTokens: 3072 }
-                        })
-                      });
-                      window.clearTimeout(timeoutId);
+                      // Allow slower mobile networks enough time; always clear the timer.
+                      const timeoutId = window.setTimeout(() => {
+                        controller.abort(new DOMException("Gemini request timed out after 45 seconds.", "TimeoutError"));
+                      }, 45000);
+                      let response: Response;
+                      try {
+                        response = await fetch(endpoint, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },
+                          signal: controller.signal,
+                          body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents,
+                            generationConfig: { temperature: 0.65, maxOutputTokens: 2048 }
+                          })
+                        });
+                      } finally {
+                        window.clearTimeout(timeoutId);
+                      }
                       const data = await response.json().catch(() => ({} as any));
                       if (!response.ok) {
                         lastError = data?.error?.message || ("Gemini returned HTTP " + response.status + ".");
@@ -145,10 +152,17 @@ jobs:
                       }
                       return answer;
                     } catch (error: any) {
-                      lastError = error?.message || lastError;
+                      const errorMessage = String(error?.message || lastError);
+                      const isInterrupted = error?.name === "AbortError" ||
+                        error?.name === "TimeoutError" ||
+                        /abort|timed?\s*out|timeout|fetch|network|failed to fetch/i.test(errorMessage);
+                      lastError = isInterrupted
+                        ? "Gemini connection was interrupted or timed out. " + errorMessage
+                        : errorMessage;
                       if (/401|403|API key/i.test(lastError)) throw new Error(lastError);
-                      if (attempt === 0 && /fetch|network|timeout/i.test(lastError)) {
-                        await new Promise(resolve => setTimeout(resolve, 800));
+                      // Retry transient mobile-network failures once, including AbortError.
+                      if (attempt === 0 && isInterrupted) {
+                        await new Promise(resolve => setTimeout(resolve, 1000));
                         continue;
                       }
                       break;
