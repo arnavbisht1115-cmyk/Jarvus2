@@ -51,6 +51,64 @@ jobs:
             echo "Found capacitor.config.json"
           fi
 
+      - name: Apply futuristic JARVIS interface theme
+        run: |
+          cd "$PROJECT_DIR"
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = [
+              Path("src/index.css"), Path("src/globals.css"), Path("src/global.css"),
+              Path("src/App.css"), Path("app/globals.css"), Path("app/global.css"),
+              Path("index.css"), Path("globals.css")
+          ]
+          css = next((p for p in candidates if p.exists()), None)
+          if css is None:
+              found = [p for p in Path(".").rglob("*.css") if "node_modules" not in str(p) and "android" not in str(p) and "dist" not in str(p)]
+              css = found[0] if found else None
+          if css is None:
+              print("No global stylesheet found; skipping visual theme.")
+              raise SystemExit(0)
+          theme = r"""
+          /* J.A.R.V.I.S. futuristic HUD theme */
+          :root { color-scheme: dark; --jarvis-cyan: #55eaff; --jarvis-blue: #168bff; --jarvis-glass: rgba(8, 24, 43, .72); }
+          html, body { min-height: 100%; background: #030914 !important; }
+          body {
+            color: #e8faff;
+            background:
+              radial-gradient(ellipse at 50% -15%, rgba(0, 177, 255, .22), transparent 52%),
+              radial-gradient(ellipse at 100% 80%, rgba(0, 91, 190, .14), transparent 42%),
+              linear-gradient(145deg, #030914 0%, #071526 52%, #020711 100%) !important;
+          }
+          body::before {
+            content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+            background-image: linear-gradient(rgba(70, 205, 255, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(70, 205, 255, .045) 1px, transparent 1px);
+            background-size: 34px 34px;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,.8), transparent 90%);
+          }
+          #root, body > div { position: relative; z-index: 1; }
+          button, [role="button"] {
+            transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+          }
+          button:not(:disabled):hover, [role="button"]:hover {
+            border-color: rgba(85,234,255,.7) !important;
+            box-shadow: 0 0 18px rgba(31,190,255,.18), inset 0 0 12px rgba(31,190,255,.06);
+          }
+          input, textarea, select {
+            background: rgba(3, 15, 29, .82) !important;
+            border-color: rgba(85, 190, 230, .28) !important;
+            color: #e8faff !important;
+          }
+          [class*="card"], [class*="panel"], [class*="message"] {
+            border-color: rgba(85, 190, 230, .17);
+          }
+          @keyframes jarvisGlow { 0%,100% { box-shadow: 0 0 10px rgba(0,205,255,.12); } 50% { box-shadow: 0 0 22px rgba(0,205,255,.28); } }
+          """
+          existing = css.read_text()
+          if "J.A.R.V.I.S. futuristic HUD theme" not in existing:
+              css.write_text(existing + "\n\n" + theme + "\n")
+          print("Applied futuristic HUD theme to", css)
+          PY
+
       - name: Add Gemini overload fallback
         run: |
           cd "$PROJECT_DIR"
@@ -76,7 +134,7 @@ jobs:
                 if (!apiKey.trim()) throw new Error("Add your Gemini API key in Settings before sending a message.");
 
                 const selectedModel = model.trim() || DEFAULT_MODEL;
-                const modelsToTry = Array.from(new Set([selectedModel, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]));
+                const modelsToTry = Array.from(new Set(["gemini-3.5-flash-lite", "gemini-3.8-flash", selectedModel, "gemini-3.6-flash"]));
                 const memoryKey = "jarvis_conversation_memory_v1";
                 let history: any[] = [];
                 try {
@@ -119,7 +177,7 @@ jobs:
                           body: JSON.stringify({
                             system_instruction: { parts: [{ text: systemPrompt }] },
                             contents,
-                            generationConfig: { temperature: 0.65, maxOutputTokens: 2048 }
+                            generationConfig: { temperature: 0.65, maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: (modelId === "gemini-3.5-flash-lite" || modelId === "gemini-3.6-flash") ? "minimal" : "low" } }
                           })
                         });
                       } finally {
@@ -131,7 +189,7 @@ jobs:
                         if (response.status === 401 || response.status === 403) {
                           throw new Error(lastError + " Check that your Gemini API key is valid and has Gemini API access.");
                         }
-                        if ((response.status === 429 || response.status >= 500 || response.status === 404) && attempt === 0) {
+                        if ((response.status === 429 || response.status >= 500) && attempt === 0) {
                           await new Promise(resolve => setTimeout(resolve, response.status === 429 ? 1500 : 800));
                           continue;
                         }
