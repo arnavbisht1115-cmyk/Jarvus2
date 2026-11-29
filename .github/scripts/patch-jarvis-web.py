@@ -21,6 +21,8 @@ marker = 'type Page = "chat" | "talk";'
 helper = r'''
 type JarvisAppsPlugin = { launch(options: { packageNames: string[] }): Promise<void> };
 const JarvisApps = registerPlugin<JarvisAppsPlugin>("JarvisApps");
+type JarvisVoicePlugin = { listen(options: { language: string }): Promise<{ matches?: string[] }> };
+const JarvisVoice = registerPlugin<JarvisVoicePlugin>("JarvisVoice");
 
 async function runAppCommand(prompt: string): Promise<string | null> {
   const match = prompt.trim().match(/^(?:please\s+)?(?:open|launch|start)\s+(.+?)\s*$/i);
