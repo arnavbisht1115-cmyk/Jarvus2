@@ -14,7 +14,7 @@ if "const JarvisVoice = registerPlugin" not in s:
 old = '''        const result = await SpeechRecognition.start({
           language, maxResults: 1, partialResults: false, popup: true
         });'''
-new = '''        const result = await JarvisVoice.listen({ language });'''
+new = '''        const result = await SpeechRecognition.start({ language, maxResults: 1, partialResults: false, popup: false });'''
 if old in s: s = s.replace(old, new, 1)
 s = s.replace('import { Capacitor } from "@capacitor/core";', 'import { Capacitor, registerPlugin } from "@capacitor/core";')
 marker = 'type Page = "chat" | "talk";'
