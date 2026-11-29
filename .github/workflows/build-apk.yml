@@ -2,6 +2,10 @@ name: Build JARVIS APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: read
@@ -127,14 +131,61 @@ jobs:
           cd "$PROJECT_DIR"
           npm run build
 
-      - name: Set unique Android package ID
+      - name: Enforce permanent unique Android package ID
         run: |
           cd "$PROJECT_DIR"
-          if [ -f capacitor.config.json ]; then
-            sed -i 's/"appId"[[:space:]]*:[[:space:]]*"com.jarvis.assistant"/"appId": "com.jarvis.assistant.v2"/' capacitor.config.json
-          elif [ -f capacitor.config.ts ]; then
-            sed -i 's/com.jarvis.assistant/com.jarvis.assistant.v2/g' capacitor.config.ts
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, re
+          APP_ID = "com.arnavbisht.jarvisassistant"
+          config_json = Path("capacitor.config.json")
+          config_ts = Path("capacitor.config.ts")
+          if config_json.exists():
+              config = json.loads(config_json.read_text())
+              config["appId"] = APP_ID
+              config_json.write_text(json.dumps(config, indent=2) + "\\n")
+          elif config_ts.exists():
+              source = config_ts.read_text()
+              updated, count = re.subn(r"(appId\\s*:\\s*)['\"][^'\"]+['\"]", lambda m: m.group(1) + "'" + APP_ID + "'", source, count=1)
+              if count != 1:
+                  raise SystemExit("Could not enforce appId in capacitor.config.ts")
+              config_ts.write_text(updated)
+          else:
+              raise SystemExit("Capacitor config not found")
+          print("Enforced Capacitor appId:", APP_ID)
+          PY
+
+      - name: Build Android project
+        run: |
+          cd "$PROJECT_DIR"
+          if [ ! -d android ]; then
+            npx cap add android
           fi
+          npx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          APP_ID = "com.arnavbisht.jarvisassistant"
+          gradle = Path("android/app/build.gradle")
+          if not gradle.exists():
+              gradle = Path("android/app/build.gradle.kts")
+          if not gradle.exists():
+              raise SystemExit("Android app Gradle file not found")
+          source = gradle.read_text()
+          for key in ("namespace", "applicationId"):
+              pattern = rf"({key}\\s*(?:=\\s*)?)[\\\"'][^\\\"']+[\\\"']"
+              updated, count = re.subn(pattern, lambda m: m.group(1) + '"' + APP_ID + '"', source, count=1)
+              if count != 1:
+                  raise SystemExit(f"Could not enforce {key} in {gradle}")
+              source = updated
+          gradle.write_text(source)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              source = manifest.read_text()
+              source = re.sub(r'\\s+package=["\\\'][^"\\\']+["\\\']', '', source, count=1)
+              manifest.write_text(source)
+          print("Enforced Android namespace and applicationId:", APP_ID)
+          PY
 
       - name: Setup Java
         uses: actions/setup-java@v4
