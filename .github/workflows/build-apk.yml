@@ -24,20 +24,33 @@ jobs:
       - name: Extract project
         run: |
           unzip -q 'JARVIS-Updated-Chat-and-Voice-1(5).zip' -d extracted
-          cd extracted/jarvis-work
-
+          echo "Extracted files:"
+          find extracted -maxdepth 4 -type f | sort | head -200
+          PROJECT_DIR="$(dirname "$(find extracted -name package.json -print -quit)")"
+          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "extracted" ]; then
+            echo "Could not locate project package.json"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          cd "$PROJECT_DIR"
           npm install
           npm install @base-ui/react class-variance-authority clsx tailwind-merge
 
       - name: Fix source compatibility
         run: |
-          cd extracted/jarvis-work
-          sed -i 's/onClick={startVoice}/onClick={() => startVoice()}/g' app/page.tsx
-          sed -i '/bundledWebRuntime/d' capacitor.config.ts
+          cd "$PROJECT_DIR"
+          if [ -f app/page.tsx ]; then
+            sed -i 's/onClick={startVoice}/onClick={() => startVoice()}/g' app/page.tsx
+          fi
+          if [ -f capacitor.config.ts ]; then
+            sed -i '/bundledWebRuntime/d' capacitor.config.ts
+          elif [ -f capacitor.config.json ]; then
+            echo "Found capacitor.config.json"
+          fi
 
       - name: Build website
         run: |
-          cd extracted/jarvis-work
+          cd "$PROJECT_DIR"
           npm run build
 
       - name: Setup Java
@@ -48,13 +61,15 @@ jobs:
 
       - name: Build Android project
         run: |
-          cd extracted/jarvis-work
-          npx cap add android
+          cd "$PROJECT_DIR"
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Generate APK
         run: |
-          cd extracted/jarvis-work/android
+          cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -62,4 +77,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-APK
-          path: extracted/jarvis-work/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
