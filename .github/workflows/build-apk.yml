@@ -67,58 +67,87 @@ jobs:
           replacement = textwrap.dedent(r'''
               async function askGemini(prompt: string): Promise<string> {
                 if (!apiKey.trim()) throw new Error("Add your Gemini API key in Settings before sending a message.");
+
                 const selectedModel = model.trim() || DEFAULT_MODEL;
-                const modelsToTry = Array.from(new Set([selectedModel, "gemini-3.6-flash", "gemini-3.5-flash-lite"]));
+                const modelsToTry = Array.from(new Set([selectedModel, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]));
+                const memoryKey = "jarvis_conversation_memory_v1";
+                let history: any[] = [];
+                try {
+                  const saved = localStorage.getItem(memoryKey);
+                  const parsed = saved ? JSON.parse(saved) : [];
+                  if (Array.isArray(parsed)) history = parsed;
+                } catch {
+                  history = [];
+                }
+
+                const contents = [...history, { role: "user", parts: [{ text: prompt }] }].slice(-24);
+                const systemPrompt = [
+                  "You are J.A.R.V.I.S., a highly capable personal AI assistant inspired by a calm, precise, resourceful executive assistant.",
+                  "Understand the user's intent, follow instructions carefully, and give useful, direct answers rather than generic filler.",
+                  "Maintain continuity using the conversation history. Remember preferences and facts the user shares within this device's saved conversation context.",
+                  "For multi-step tasks, make a sensible plan and guide the user through it. Ask one concise clarification only when genuinely necessary.",
+                  "For commands, distinguish between explaining, preparing, and actually executing. Never claim to control the phone, open apps, send messages, change settings, or access files unless a connected Android capability confirms success.",
+                  "If a task needs a phone capability that is not connected, say exactly what is missing and offer the closest useful alternative.",
+                  "Be honest about uncertainty, API failures, and limitations. Never invent facts, completed actions, or device state.",
+                  "Use a natural, confident, concise JARVIS voice. Address the user respectfully."
+                ].join(" ");
+
                 let lastError = "Gemini request failed.";
                 for (const modelId of modelsToTry) {
-                  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
+                  const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + ":generateContent";
                   for (let attempt = 0; attempt < 2; attempt++) {
                     try {
                       const response = await fetch(endpoint, {
                         method: "POST",
                         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },
                         body: JSON.stringify({
-                          system_instruction: {
-                            parts: [{ text: "You are J.A.R.V.I.S., a capable, concise, respectful personal AI assistant. Be clear about limitations. Never claim to have performed actions on the device unless an actual integration confirms it." }]
-                          },
-                          contents: [{ role: "user", parts: [{ text: prompt }] }],
-                          generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+                          system_instruction: { parts: [{ text: systemPrompt }] },
+                          contents,
+                          generationConfig: { temperature: 0.65, maxOutputTokens: 3072 }
                         })
                       });
-                      const data = await response.json();
+                      const data = await response.json().catch(() => ({} as any));
                       if (!response.ok) {
-                        const message = data?.error?.message || `Gemini returned HTTP ${response.status}.`;
-                        lastError = message;
-                        if (response.status >= 500) {
-                          if (attempt === 0) {
-                            await new Promise(r => setTimeout(r, 800));
-                            continue;
-                          }
-                          break;
+                        lastError = data?.error?.message || ("Gemini returned HTTP " + response.status + ".");
+                        if (response.status === 401 || response.status === 403) {
+                          throw new Error(lastError + " Check that your Gemini API key is valid and has Gemini API access.");
                         }
-                        if (response.status === 429 && attempt === 0) {
-                          await new Promise(r => setTimeout(r, 1200));
+                        if ((response.status === 429 || response.status >= 500 || response.status === 404) && attempt === 0) {
+                          await new Promise(resolve => setTimeout(resolve, response.status === 429 ? 1500 : 800));
                           continue;
                         }
-                        throw new Error(message);
+                        break;
                       }
-                      const answer = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim();
-                      if (!answer) throw new Error("Gemini returned an empty response. Please try again.");
+
+                      const answer = data?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("").trim();
+                      if (!answer) {
+                        lastError = "Gemini returned an empty response.";
+                        break;
+                      }
+
+                      const updatedHistory = [...contents, { role: "model", parts: [{ text: answer }] }].slice(-24);
+                      try {
+                        localStorage.setItem(memoryKey, JSON.stringify(updatedHistory));
+                      } catch {
+                        // Continue responding even if device storage is unavailable.
+                      }
                       return answer;
-                    } catch (e: any) {
-                      lastError = e?.message || lastError;
+                    } catch (error: any) {
+                      lastError = error?.message || lastError;
+                      if (/401|403|API key/i.test(lastError)) throw new Error(lastError);
                       if (attempt === 0 && /fetch|network|timeout/i.test(lastError)) {
-                        await new Promise(r => setTimeout(r, 700));
+                        await new Promise(resolve => setTimeout(resolve, 800));
                         continue;
                       }
-                      throw new Error(lastError);
+                      break;
                     }
                   }
                 }
-                throw new Error(`Gemini models are temporarily unavailable. Last error: ${lastError}`);
+                throw new Error("J.A.R.V.I.S could not reach an available Gemini model. " + lastError);
               }
 
-              function speak(''')
+              function speak(
+          ''')
           updated, count = re.subn(pattern, lambda m: replacement + m.group(0)[m.group(0).rfind("  function speak(")+len("  function speak("):], source, count=1, flags=re.S)
           if count != 1:
               raise SystemExit("Could not safely replace askGemini function.")
