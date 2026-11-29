@@ -58,7 +58,6 @@ jobs:
           if not re.search(pattern, s):
               raise SystemExit("Could not locate response parsing after Gemini fetch.")
           s = re.sub(pattern, lambda m: m.group(1).replace('\n        const data', '\n        window.clearTimeout(timeoutId);\n        const data'), s, count=1)
-          s = s.replace('lastError = e?.message || lastError;', 'lastError = e?.name === "AbortError" ? "Gemini request timed out after 25 seconds. Check your internet connection and try again." : (e?.message || lastError);', 1)
           p.write_text(s)
           print("Patched Gemini fetch with a 25-second timeout.")
           PY
