@@ -2,6 +2,10 @@ name: Build JARVIS APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -134,23 +138,20 @@ jobs:
           from pathlib import Path
           import json, re
           APP_ID = "com.arnavbisht.jarvisassistant"
-          config_json = Path("capacitor.config.json")
-          config_ts = Path("capacitor.config.ts")
-          if config_json.exists():
-              config = json.loads(config_json.read_text())
-              config["appId"] = APP_ID
-              config_json.write_text(json.dumps(config, indent=2) + "\\n")
-          elif config_ts.exists():
-              source = config_ts.read_text()
-              updated, count = re.subn(r"(appId\\s*:\\s*)['\"][^'\"]+['\"]", lambda m: m.group(1) + "'" + APP_ID + "'", source, count=1)
-              if count != 1:
-                  raise SystemExit("Could not enforce appId in capacitor.config.ts")
-              config_ts.write_text(updated)
+          p = Path("capacitor.config.json")
+          if p.exists():
+              data = json.loads(p.read_text())
+              data["appId"] = APP_ID
+              p.write_text(json.dumps(data, indent=2) + "\n")
           else:
-              raise SystemExit("Capacitor config not found")
-          print("Enforced Capacitor appId:", APP_ID)
+              p = Path("capacitor.config.ts")
+              if not p.exists(): raise SystemExit("Capacitor config not found")
+              source = p.read_text()
+              source, n = re.subn(r"appId\s*:\s*['\"][^'\"]+['\"]", "appId: '" + APP_ID + "'", source, count=1)
+              if n != 1: raise SystemExit("Could not set appId")
+              p.write_text(source)
+          print("Enforced appId", APP_ID)
           PY
-
       - name: Build Android project
         run: |
           cd "$PROJECT_DIR"
