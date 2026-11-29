@@ -5,6 +5,17 @@ p = root / "src/App.tsx"
 if not p.exists(): p = root / "App.tsx"
 if not p.exists(): raise SystemExit("JARVIS App.tsx not found")
 s = p.read_text()
+voice = '''
+type JarvisVoicePlugin = { listen(options: { language: string }): Promise<{ matches?: string[] }> };
+const JarvisVoice = registerPlugin<JarvisVoicePlugin>("JarvisVoice");
+'''
+if "const JarvisVoice = registerPlugin" not in s:
+    s = s.replace('const JarvisApps = registerPlugin<JarvisAppsPlugin>("JarvisApps");', 'const JarvisApps = registerPlugin<JarvisAppsPlugin>("JarvisApps");\\n' + voice, 1)
+old = '''        const result = await SpeechRecognition.start({
+          language, maxResults: 1, partialResults: false, popup: true
+        });'''
+new = '''        const result = await JarvisVoice.listen({ language });'''
+if old in s: s = s.replace(old, new, 1)
 s = s.replace('import { Capacitor } from "@capacitor/core";', 'import { Capacitor, registerPlugin } from "@capacitor/core";')
 marker = 'type Page = "chat" | "talk";'
 helper = r'''
