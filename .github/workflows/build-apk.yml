@@ -104,15 +104,20 @@ jobs:
                   const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + ":generateContent";
                   for (let attempt = 0; attempt < 2; attempt++) {
                     try {
+                      // Bound each network attempt so the UI cannot wait indefinitely.
+                      const controller = new AbortController();
+                      const timeoutId = window.setTimeout(() => controller.abort(), 20000);
                       const response = await fetch(endpoint, {
                         method: "POST",
                         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey.trim() },
+                        signal: controller.signal,
                         body: JSON.stringify({
                           system_instruction: { parts: [{ text: systemPrompt }] },
                           contents,
                           generationConfig: { temperature: 0.65, maxOutputTokens: 3072 }
                         })
                       });
+                      window.clearTimeout(timeoutId);
                       const data = await response.json().catch(() => ({} as any));
                       if (!response.ok) {
                         lastError = data?.error?.message || ("Gemini returned HTTP " + response.status + ".");
