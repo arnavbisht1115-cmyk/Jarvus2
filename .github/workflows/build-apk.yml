@@ -407,3 +407,5 @@ jobs:
           if-no-files-found: error
 
 # Rebuild after the native Android voice bridge integration update.
+
+# Rebuild Talk with the Android RecognitionService integration.
