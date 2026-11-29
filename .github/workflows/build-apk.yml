@@ -23,7 +23,7 @@ jobs:
 
       - name: Extract project
         run: |
-          unzip -q JARVIS-Updated-Chat-and-Voice-1.zip -d extracted
+          unzip -q 'JARVIS-Updated-Chat-and-Voice-1(5).zip' -d extracted
           cd extracted/jarvis-work
 
           npm install
