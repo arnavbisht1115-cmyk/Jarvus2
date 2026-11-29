@@ -261,7 +261,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import json, re
-          APP_ID = "com.arnavbisht.jarvisassistant"
+          APP_ID = "com.arnavbisht.jarvisassistantx2026"
           p = Path("capacitor.config.json")
           if p.exists():
               data = json.loads(p.read_text())
@@ -286,7 +286,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          APP_ID = "com.arnavbisht.jarvisassistant"
+          APP_ID = "com.arnavbisht.jarvisassistantx2026"
           gradle = Path("android/app/build.gradle")
           if not gradle.exists():
               gradle = Path("android/app/build.gradle.kts")
