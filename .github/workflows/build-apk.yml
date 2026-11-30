@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/build-apk.yml'
       - 'JARVIS-Updated-Chat-and-Voice-1(5).zip'
+      - '.github/scripts/**'
 
 permissions:
   contents: read
