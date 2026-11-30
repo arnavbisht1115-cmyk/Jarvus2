@@ -329,6 +329,12 @@ jobs:
       - name: Add hands-free Jarvis wake-word service
         run: python3 .github/scripts/patch-jarvis-wake.py "$PROJECT_DIR"
 
+      - name: Rebuild web assets with hands-free voice
+        run: |
+          cd "$PROJECT_DIR"
+          npm run build
+          npx cap copy android
+
       - name: Configure persistent release signing (when repository secrets exist)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
