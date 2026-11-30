@@ -6,7 +6,7 @@ if not p.exists(): p = root / "App.tsx"
 if not p.exists(): raise SystemExit("JARVIS App.tsx not found")
 s = p.read_text()
 voice = '''
-type JarvisVoicePlugin = { listen(options: { language: string }): Promise<{ matches?: string[] }> };
+type JarvisVoicePlugin = { listen(options: { language: string }): Promise<{ matches?: string[] }>; stop(): Promise<void> };
 const JarvisVoice = registerPlugin<JarvisVoicePlugin>("JarvisVoice");
 '''
 if "const JarvisVoice = registerPlugin" not in s:
@@ -14,7 +14,7 @@ if "const JarvisVoice = registerPlugin" not in s:
 old = '''        const result = await SpeechRecognition.start({
           language, maxResults: 1, partialResults: false, popup: true
         });'''
-new = '''        const result = await SpeechRecognition.start({ language, maxResults: 1, partialResults: false, popup: false });'''
+new = '''        const result = await JarvisVoice.listen({ language });'''
 if old in s: s = s.replace(old, new, 1)
 s = s.replace('import { Capacitor } from "@capacitor/core";', 'import { Capacitor, registerPlugin } from "@capacitor/core";')
 marker = 'type Page = "chat" | "talk";'
@@ -107,5 +107,6 @@ if 'const deviceResult = await runAppCommand(prompt);' not in s:
       const answer = await askGemini(prompt);'''
     if needle not in s: raise SystemExit("JARVIS sendMessage insertion point not found")
     s=s.replace(needle,inject,1)
+s = s.replace("if (Capacitor.isNativePlatform()) await SpeechRecognition.stop();", "if (Capacitor.isNativePlatform()) await JarvisVoice.stop();")
 p.write_text(s)
 print("Patched JARVIS app commands and Gemini request timeout.")
