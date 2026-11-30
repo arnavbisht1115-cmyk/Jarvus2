@@ -105,7 +105,7 @@ public class JarvisVoicePlugin extends Plugin {{
 
     @PluginMethod
     public void listen(PluginCall call) {{
-        getActivity().runOnUiThread(() -> {
+        getActivity().runOnUiThread(() -> {{
             if (activeCall != null) {{
                 call.reject("Voice recognition is already running.");
                 return;
