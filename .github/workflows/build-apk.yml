@@ -411,3 +411,5 @@ jobs:
 # Rebuild Talk with the Android RecognitionService integration.
 
 # Rebuild JARVIS with dedicated native Android SpeechRecognizer bridge.
+
+# Rebuild after Talk stop bridge type compatibility fix.
