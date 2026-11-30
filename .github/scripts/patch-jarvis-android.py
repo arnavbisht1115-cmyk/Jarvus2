@@ -53,6 +53,9 @@ if "registerPlugin(JarvisAppsPlugin.class)" not in source:
     main.write_text(source)
 manifest = android / "app/src/main/AndroidManifest.xml"
 ms = manifest.read_text()
+if 'android.permission.RECORD_AUDIO' not in ms:
+    ms = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>', ms, count=1)
+    manifest.write_text(ms)
 if "<queries>" not in ms:
     queries = '''<queries>
         <package android:name="com.whatsapp"/>
@@ -116,7 +119,9 @@ public class JarvisVoicePlugin extends Plugin {{
             }}
             try {{
                 activeCall = call;
-                String language = call.getString("language", "en-IN");
+                String language = call.getString("language", "en-US");
+                // Many Android speech providers do not ship an en-IN model; use broadly available English.
+                if ("en-IN".equalsIgnoreCase(language)) language = "en-US";
                 recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
                 recognizer.setRecognitionListener(new RecognitionListener() {{
                     @Override public void onReadyForSpeech(Bundle params) {{ }}
@@ -192,6 +197,7 @@ public class JarvisVoicePlugin extends Plugin {{
             case SpeechRecognizer.ERROR_AUDIO: return "Microphone audio error. Check microphone access.";
             case SpeechRecognizer.ERROR_CLIENT: return "Speech service was interrupted. Tap Start Talking again.";
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "Microphone permission is missing. Allow it in Android Settings.";
+            case 13: return "The selected speech language is not installed. Install English (US) speech data in Google Speech Services, or select another available language.";
             case SpeechRecognizer.ERROR_NETWORK:
             case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "Speech service network error. Check your internet connection.";
             case SpeechRecognizer.ERROR_NO_MATCH: return "I didn't catch that. Speak a little louder and try again.";
