@@ -329,6 +329,9 @@ jobs:
       - name: Add hands-free Jarvis wake-word service
         run: python3 .github/scripts/patch-jarvis-wake.py "$PROJECT_DIR"
 
+      - name: Add Android action commands
+        run: python3 .github/scripts/patch-jarvis-actions.py "$PROJECT_DIR"
+
       - name: Rebuild web assets with hands-free voice
         run: |
           cd "$PROJECT_DIR"
