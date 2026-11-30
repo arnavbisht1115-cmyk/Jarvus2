@@ -109,6 +109,6 @@ if 'const deviceResult = await runAppCommand(prompt);' not in s:
       const answer = await askGemini(prompt);'''
     if needle not in s: raise SystemExit("JARVIS sendMessage insertion point not found")
     s=s.replace(needle,inject,1)
-s = s.replace("if (Capacitor.isNativePlatform()) await SpeechRecognition.stop();", "if (Capacitor.isNativePlatform()) await JarvisVoice.stop();")
+s = s.replace("if (Capacitor.isNativePlatform()) await SpeechRecognition.stop();", "if (Capacitor.isNativePlatform()) await (JarvisVoice as any).stop();")
 p.write_text(s)
 print("Patched JARVIS app commands and Gemini request timeout.")
