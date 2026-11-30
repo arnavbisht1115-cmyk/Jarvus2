@@ -49,7 +49,7 @@ public class JarvisWakeService extends Service {
     }
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel c = new NotificationChannel("jarvis_wake", "J.A.R.V.I.S wake word", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel c = new NotificationChannel("jarvis_wake_silent_v2", "J.A.R.V.I.S wake word", NotificationManager.IMPORTANCE_LOW);
             c.setDescription("Silent, ongoing status for J.A.R.V.I.S microphone service.");
             c.setSound(null, null);
             c.enableVibration(false);
@@ -61,7 +61,7 @@ public class JarvisWakeService extends Service {
     private Notification buildNotification(String text) {
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent pi = open == null ? null : PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "jarvis_wake") : new Notification.Builder(this);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "jarvis_wake_silent_v2") : new Notification.Builder(this);
         b.setSmallIcon(getApplicationInfo().icon).setContentTitle("J.A.R.V.I.S is active").setContentText(text).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE);
         if (pi != null) b.setContentIntent(pi);
         Intent stop = new Intent(this, JarvisWakeService.class); stop.setAction(ACTION_STOP);
