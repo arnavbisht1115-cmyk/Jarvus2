@@ -334,6 +334,11 @@ jobs:
 
       - name: Add notification and accessibility features
         run: python3 .github/scripts/patch-jarvis-automation.py "$PROJECT_DIR"
+      - name: Upgrade JARVIS dashboard, security centre and command routing
+        run: python3 .github/scripts/patch-jarvis-phase1.py "$PROJECT_DIR"
+
+      - name: Add native Android speech output and extended screen actions
+        run: python3 .github/scripts/patch-jarvis-native-v2.py "$PROJECT_DIR"
 
       - name: Rebuild web assets with hands-free voice
         run: |
