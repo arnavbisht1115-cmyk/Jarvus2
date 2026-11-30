@@ -178,12 +178,13 @@ public class JarvisVoicePlugin extends Plugin {{
     }}
 
     private void cleanup() {{
-        if (recognizer != null) {{
-            try {{ recognizer.cancel(); }} catch (Exception ignored) {{ }}
-            try {{ recognizer.destroy(); }} catch (Exception ignored) {{ }}
-            recognizer = null;
-        }}
+        SpeechRecognizer current = recognizer;
+        recognizer = null;
         activeCall = null;
+        if (current != null) {{
+            try {{ current.cancel(); }} catch (Exception ignored) {{ }}
+            try {{ current.destroy(); }} catch (Exception ignored) {{ }}
+        }}
     }}
 
     private String errorMessage(int error) {{
