@@ -413,3 +413,5 @@ jobs:
 # Rebuild JARVIS with dedicated native Android SpeechRecognizer bridge.
 
 # Rebuild after Talk stop bridge type compatibility fix.
+
+# Rebuild after Java plugin registration line-break correction.
