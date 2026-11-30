@@ -65,6 +65,6 @@ footer{padding:8px!important;font-size:6px!important}
 @media(max-height:720px){.hero{padding-top:37px!important}.core-wrap{width:min(84vw,390px)!important;height:min(84vw,390px)!important;max-height:47dvh!important;max-width:47dvh!important}.jarvis-voice-prompt{margin-bottom:4px!important}.telemetry{margin:3px auto 5px!important}}
 @media(min-width:600px){.app-shell{max-width:560px!important;margin:0 auto!important}.core-wrap{max-height:470px!important;max-width:470px!important}}
 """
- css.write_text(c)
+css.write_text(c)
 app.write_text(s)
 print('Applied screenshot-led blue reactor interface.')
