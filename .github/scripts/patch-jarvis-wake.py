@@ -29,14 +29,16 @@ public class JarvisWakeService extends Service {
     private boolean awaitingCommand = false;
     private boolean pausedForReply = false;
     private boolean destroyed = false;
-    private String language = "en-US";
+    private String language = "en-IN";
+    private boolean triedLanguageFallback = false;
 
     @Override public void onCreate() { super.onCreate(); createChannel(); }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? "" : intent.getAction();
         if (ACTION_STOP.equals(action)) { stopSelf(); return START_NOT_STICKY; }
         if (ACTION_RESUME.equals(action)) { pausedForReply = false; updateNotification("Say Jarvis or Hello Jarvis"); scheduleListen(1600); return START_STICKY; }
-        if (intent != null) language = intent.getStringExtra("language") == null ? "en-US" : intent.getStringExtra("language");
+        if (intent != null) language = intent.getStringExtra("language") == null ? "en-IN" : intent.getStringExtra("language");
+        triedLanguageFallback = false;
         try {
             Notification n = buildNotification("Say Jarvis or Hello Jarvis");
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -98,7 +100,7 @@ public class JarvisWakeService extends Service {
                 @Override public void onError(int error) {
                     destroyRecognizer();
                     // Do not restart on silence/no-match: Android speech services play an earcon on each new session.
-                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && !triedLanguageFallback) { triedLanguageFallback = true; language = "en-IN".equals(language) ? "en-US" : "en-IN"; updateNotification("Trying alternate English recognition"); sendState("listening", "Trying alternate English recognition: " + language); scheduleListen(1200);\n                    } else if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) { pausedForReply = true; updateNotification("Speech language unavailable"); sendState("error", "Neither English (India) nor English (US) is available in your Android speech provider. Install/update Speech Recognition Services by Google and its English language data, then resume.");\n                    } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                         pausedForReply = true; updateNotification("Microphone permission required");
                         sendState("error", "Microphone permission was revoked. Re-enable it in Android Settings.");
                     } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH) {
@@ -124,6 +126,7 @@ public class JarvisWakeService extends Service {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 2);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
