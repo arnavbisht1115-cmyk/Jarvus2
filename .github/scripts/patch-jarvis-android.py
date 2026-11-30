@@ -212,6 +212,6 @@ public class JarvisVoicePlugin extends Plugin {{
 
 if "registerPlugin(JarvisVoicePlugin.class)" not in source:
     if "registerPlugin(JarvisAppsPlugin.class)" in source:
-        source = source.replace("registerPlugin(JarvisAppsPlugin.class);", "registerPlugin(JarvisAppsPlugin.class);\\n        registerPlugin(JarvisVoicePlugin.class);")
+        source = source.replace("registerPlugin(JarvisAppsPlugin.class);", "registerPlugin(JarvisAppsPlugin.class);\n        registerPlugin(JarvisVoicePlugin.class);")
     main.write_text(source)
 print("Added dedicated Android SpeechRecognizer bridge with explicit lifecycle and error handling.")
