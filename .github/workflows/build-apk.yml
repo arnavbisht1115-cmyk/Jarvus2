@@ -332,6 +332,9 @@ jobs:
       - name: Add Android action commands
         run: python3 .github/scripts/patch-jarvis-actions.py "$PROJECT_DIR"
 
+      - name: Add notification and accessibility features
+        run: python3 .github/scripts/patch-jarvis-automation.py "$PROJECT_DIR"
+
       - name: Rebuild web assets with hands-free voice
         run: |
           cd "$PROJECT_DIR"
