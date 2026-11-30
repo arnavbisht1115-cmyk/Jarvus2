@@ -104,7 +104,7 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 
-@CapacitorPlugin(name = "JarvisVoice", permissions = {@Permission(alias = "microphone", strings = {android.Manifest.permission.RECORD_AUDIO})})
+@CapacitorPlugin(name = "JarvisVoice", permissions = {{@Permission(alias = "microphone", strings = {{android.Manifest.permission.RECORD_AUDIO}})}})
 public class JarvisVoicePlugin extends Plugin {{
     private SpeechRecognizer recognizer;
     private PluginCall activeCall;
