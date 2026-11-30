@@ -339,6 +339,8 @@ jobs:
 
       - name: Add native Android speech output and extended screen actions
         run: python3 .github/scripts/patch-jarvis-native-v2.py "$PROJECT_DIR"
+      - name: Fix voice response lifecycle, reduce wake-loop tones and apply blue reactor phone UI
+        run: python3 .github/scripts/patch-jarvis-voice-ui-v3.py "$PROJECT_DIR"
 
       - name: Rebuild web assets with hands-free voice
         run: |
