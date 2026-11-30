@@ -85,61 +85,132 @@ if '<action android:name="android.speech.RecognitionService"/>' not in ms:
 
 voice = base / "JarvisVoicePlugin.java"
 voice.write_text(f'''package {package};
-import android.app.Activity;
 import android.content.Intent;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
-import androidx.activity.result.ActivityResult;
+import android.speech.SpeechRecognizer;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
-import java.util.Locale;
 
 @CapacitorPlugin(name = "JarvisVoice")
 public class JarvisVoicePlugin extends Plugin {{
+    private SpeechRecognizer recognizer;
+    private PluginCall activeCall;
+
     @PluginMethod
     public void listen(PluginCall call) {{
-        String language = call.getString("language", "en-IN");
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
-        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to J.A.R.V.I.S.");
-        try {{
-            startActivityForResult(call, intent, "handleSpeechResult");
-        }} catch (Exception e) {{
-            call.reject("Android speech recognition is unavailable: " + e.getMessage());
+        getActivity().runOnUiThread(() -> {
+            if (activeCall != null) {{
+                call.reject("Voice recognition is already running.");
+                return;
+            }}
+            if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {{
+                call.reject("No Android speech-recognition service is enabled. Install or enable Speech Services by Google.");
+                return;
+            }}
+            try {{
+                activeCall = call;
+                String language = call.getString("language", "en-IN");
+                recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                recognizer.setRecognitionListener(new RecognitionListener() {{
+                    @Override public void onReadyForSpeech(Bundle params) {{ }}
+                    @Override public void onBeginningOfSpeech() {{ }}
+                    @Override public void onRmsChanged(float rmsdB) {{ }}
+                    @Override public void onBufferReceived(byte[] buffer) {{ }}
+                    @Override public void onEndOfSpeech() {{ }}
+                    @Override public void onError(int error) {{
+                        PluginCall pending = activeCall;
+                        cleanup();
+                        if (pending != null) pending.reject(errorMessage(error));
+                    }}
+                    @Override public void onResults(Bundle results) {{
+                        ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        PluginCall pending = activeCall;
+                        cleanup();
+                        if (pending == null) return;
+                        if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) {{
+                            pending.reject("I couldn't hear any words. Please speak clearly and try again.");
+                            return;
+                        }}
+                        JSArray values = new JSArray();
+                        for (String match : matches) values.put(match);
+                        JSObject response = new JSObject();
+                        response.put("matches", values);
+                        pending.resolve(response);
+                    }}
+                    @Override public void onPartialResults(Bundle partialResults) {{ }}
+                    @Override public void onEvent(int eventType, Bundle params) {{ }}
+                }});
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+                intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+                recognizer.startListening(intent);
+            }} catch (Exception error) {{
+                PluginCall pending = activeCall;
+                cleanup();
+                if (pending != null) pending.reject("Could not start Android speech recognition: " + error.getMessage());
+            }}
+        }});
+    }}
+
+    @PluginMethod
+    public void stop(PluginCall call) {{
+        getActivity().runOnUiThread(() -> {{
+            PluginCall pending = activeCall;
+            cleanup();
+            if (pending != null) {{
+                JSObject response = new JSObject();
+                response.put("matches", new JSArray());
+                pending.resolve(response);
+            }}
+            call.resolve();
+        }});
+    }}
+
+    private void cleanup() {{
+        if (recognizer != null) {{
+            try {{ recognizer.cancel(); }} catch (Exception ignored) {{ }}
+            try {{ recognizer.destroy(); }} catch (Exception ignored) {{ }}
+            recognizer = null;
+        }}
+        activeCall = null;
+    }}
+
+    private String errorMessage(int error) {{
+        switch (error) {{
+            case SpeechRecognizer.ERROR_AUDIO: return "Microphone audio error. Check microphone access.";
+            case SpeechRecognizer.ERROR_CLIENT: return "Speech service was interrupted. Tap Start Talking again.";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "Microphone permission is missing. Allow it in Android Settings.";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "Speech service network error. Check your internet connection.";
+            case SpeechRecognizer.ERROR_NO_MATCH: return "I didn't catch that. Speak a little louder and try again.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "Speech service is busy. Wait a moment and try again.";
+            case SpeechRecognizer.ERROR_SERVER: return "Android speech service failed. Restart Speech Services by Google and try again.";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "I didn't hear anything. Tap Start Talking and speak after the microphone activates.";
+            default: return "Android speech recognition failed (error " + error + ").";
         }}
     }}
 
-    @ActivityCallback
-    private void handleSpeechResult(PluginCall call, ActivityResult result) {{
-        if (call == null) return;
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {{
-            call.reject("Voice input was cancelled or no speech was recognised.");
-            return;
-        }}
-        ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        if (matches == null || matches.isEmpty()) {{
-            call.reject("No speech was recognised. Please try again.");
-            return;
-        }}
-        JSArray values = new JSArray();
-        values.put(matches.get(0));
-        JSObject response = new JSObject();
-        response.put("matches", values);
-        call.resolve(response);
+    @Override
+    protected void handleOnDestroy() {{
+        cleanup();
+        super.handleOnDestroy();
     }}
 }}
 ''')
 
 if "registerPlugin(JarvisVoicePlugin.class)" not in source:
     if "registerPlugin(JarvisAppsPlugin.class)" in source:
-        source = source.replace("registerPlugin(JarvisAppsPlugin.class);", "registerPlugin(JarvisAppsPlugin.class);\n        registerPlugin(JarvisVoicePlugin.class);")
+        source = source.replace("registerPlugin(JarvisAppsPlugin.class);", "registerPlugin(JarvisAppsPlugin.class);\\n        registerPlugin(JarvisVoicePlugin.class);")
     main.write_text(source)
-print("Added native JARVIS app launcher plugin.")
+print("Added dedicated Android SpeechRecognizer bridge with explicit lifecycle and error handling.")
