@@ -17,6 +17,8 @@ old = '''        const result = await SpeechRecognition.start({
 new = '''        const result = await JarvisVoice.listen({ language });'''
 if old in s: s = s.replace(old, new, 1)
 s = s.replace('import { Capacitor } from "@capacitor/core";', 'import { Capacitor, registerPlugin } from "@capacitor/core";')
+s = s.replace("type JarvisVoicePlugin = { listen(options: { language: string }): Promise<{ matches?: string[] }> };", "type JarvisVoicePlugin = { listen(options: { language: string }): Promise<{ matches?: string[] }>; stop(): Promise<void> };")
+s = s.replace('        const available = await SpeechRecognition.available();\n        if (!(available as any)?.available) throw new Error("Speech recognition is not available on this device.");\n', "")
 marker = 'type Page = "chat" | "talk";'
 helper = r'''
 type JarvisAppsPlugin = { launch(options: { packageNames: string[] }): Promise<void> };
