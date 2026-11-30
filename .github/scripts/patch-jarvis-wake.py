@@ -167,7 +167,7 @@ public class JarvisWakeService extends Service {
     @Override public android.os.IBinder onBind(Intent intent) { return null; }
 }
 '''.replace('__PACKAGE__', pkg)
-(base / 'JarvisWakeService.java').write_text(service)
+(base / 'JarvisWakeService.java').write_text(service.replace('\\n', '\n'))
 
 plugin = r'''package __PACKAGE__;
 import android.content.*;
