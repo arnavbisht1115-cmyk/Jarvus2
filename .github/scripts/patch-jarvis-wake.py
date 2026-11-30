@@ -50,7 +50,11 @@ public class JarvisWakeService extends Service {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel c = new NotificationChannel("jarvis_wake", "J.A.R.V.I.S wake word", NotificationManager.IMPORTANCE_LOW);
-            c.setDescription("Visible notification while J.A.R.V.I.S listens for its wake phrase.");
+            c.setDescription("Silent, ongoing status for J.A.R.V.I.S microphone service.");
+            c.setSound(null, null);
+            c.enableVibration(false);
+            c.enableLights(false);
+            c.setShowBadge(false);
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);
         }
     }
@@ -62,6 +66,9 @@ public class JarvisWakeService extends Service {
         if (pi != null) b.setContentIntent(pi);
         Intent stop = new Intent(this, JarvisWakeService.class); stop.setAction(ACTION_STOP);
         PendingIntent stopPi = PendingIntent.getService(this, 2, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent resume = new Intent(this, JarvisWakeService.class); resume.setAction(ACTION_RESUME);
+        PendingIntent resumePi = PendingIntent.getService(this, 3, resume, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        b.addAction(android.R.drawable.ic_media_play, "Resume listening", resumePi);
         b.addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPi);
         return b.build();
     }
@@ -88,12 +95,28 @@ public class JarvisWakeService extends Service {
                 @Override public void onRmsChanged(float v) { }
                 @Override public void onBufferReceived(byte[] b) { }
                 @Override public void onEndOfSpeech() { }
-                @Override public void onError(int error) { destroyRecognizer(); if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { sendState("error", "Microphone permission was revoked. Re-enable it in Android Settings."); scheduleListen(5000); } else scheduleListen(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1800 : 850); }
+                @Override public void onError(int error) {
+                    destroyRecognizer();
+                    // Do not restart on silence/no-match: Android speech services play an earcon on each new session.
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        pausedForReply = true; updateNotification("Microphone permission required");
+                        sendState("error", "Microphone permission was revoked. Re-enable it in Android Settings.");
+                    } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH) {
+                        pausedForReply = true; updateNotification("Listening paused to prevent repeated system sounds");
+                        sendState("paused", "Listening paused after silence. Tap Resume listening in the notification.");
+                    } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        scheduleListen(5000);
+                    } else {
+                        pausedForReply = true; updateNotification("Speech recognition paused");
+                        sendState("error", "Android speech recognition stopped (error " + error + "). Resume listening to try again.");
+                    }
+                }
                 @Override public void onResults(Bundle results) {
                     ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     destroyRecognizer();
                     String heard = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
-                    processTranscript(heard);
+                    if (heard.isEmpty()) { pausedForReply = true; updateNotification("Listening paused"); sendState("paused", "No speech detected. Resume listening when ready."); }
+                    else processTranscript(heard);
                 }
                 @Override public void onPartialResults(Bundle b) { }
                 @Override public void onEvent(int e, Bundle b) { }
@@ -122,7 +145,10 @@ public class JarvisWakeService extends Service {
             scheduleListen(350);
             return;
         }
-        scheduleListen(350);
+        // Stop on unrelated speech instead of rapidly restarting the recognizer and beeping.
+        pausedForReply = true;
+        updateNotification("Waiting for manual resume");
+        sendState("paused", "Say the wake phrase after resuming listening.");
     }
     private void dispatchCommand(String command) {
         pausedForReply = true;
