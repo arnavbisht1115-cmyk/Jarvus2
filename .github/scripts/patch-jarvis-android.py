@@ -98,23 +98,43 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 
-@CapacitorPlugin(name = "JarvisVoice")
+@CapacitorPlugin(name = "JarvisVoice", permissions = {@Permission(alias = "microphone", strings = {android.Manifest.permission.RECORD_AUDIO})})
 public class JarvisVoicePlugin extends Plugin {{
     private SpeechRecognizer recognizer;
     private PluginCall activeCall;
 
     @PluginMethod
     public void listen(PluginCall call) {{
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {{
+            requestPermissionForAlias("microphone", call, "microphonePermissionResult");
+            return;
+        }}
+        startRecognition(call);
+    }}
+
+    @PermissionCallback
+    private void microphonePermissionResult(PluginCall call) {{
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {{
+            call.reject("J.A.R.V.I.S needs microphone permission to hear your commands. Allow Microphone when Android asks.");
+            return;
+        }}
+        startRecognition(call);
+    }}
+
+    private void startRecognition(PluginCall call) {{
         getActivity().runOnUiThread(() -> {{
             if (activeCall != null) {{
                 call.reject("Voice recognition is already running.");
                 return;
             }}
             if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {{
-                call.reject("No Android speech-recognition service is enabled. Install or enable Speech Services by Google.");
+                call.reject("Android has no active speech-recognition service. Enable or update Speech Services by Google, then restart the phone.");
                 return;
             }}
             try {{
